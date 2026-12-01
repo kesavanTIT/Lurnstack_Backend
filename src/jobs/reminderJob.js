@@ -243,15 +243,16 @@ cron.schedule("* * * * *", async () => {
           console.log(`[REMINDER] ℹ️  No email recipients for occurrence "${occurrence.id}" — skipping email.`);
         }
 
-        // Send Push Notifications for both regular and TIT classes
-        if (pushTokens.length > 0) {
-          const { sendPushNotification } = require("../services/pushNotificationService");
+        // Send Push Notifications for both regular and TIT classes (filtered by user preferences)
+        if (recipientStudentIds.length > 0) {
+          const { sendPushToUsers } = require("../services/pushNotificationService");
           const targetScreen = isTIT ? "Dashboard" : "MyLearning";
+          const category = isTIT ? "tit_classes" : "reminders";
           const pushTitle = isTIT ? "⏰ TIT Tuition Class Starting Soon!" : "⏰ Class Starting Soon!";
           const pushBody = `Your session "${session.title}" starts in 10 minutes.`;
 
           notifyPromises.push(
-            sendPushNotification(pushTokens, pushTitle, pushBody, { screen: targetScreen }).catch((err) => {
+            sendPushToUsers(recipientStudentIds, pushTitle, pushBody, { screen: targetScreen, category }).catch((err) => {
               console.error(
                 `[REMINDER] ❌ Push notification send failed for occurrence "${occurrence.id}":`,
                 err.message

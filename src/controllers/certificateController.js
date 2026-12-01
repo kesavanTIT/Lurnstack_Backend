@@ -208,7 +208,7 @@ const generateCertificate = async (req, res) => {
         userId,
         "🎉 Certificate Issued!",
         `Your official certificate for "${courseName}" has been generated successfully. You can now view and download it.`,
-        { screen: "Certificates" }
+        { screen: "Certificates", category: "streaks" }
       );
     } catch (pushErr) {
       console.error("Failed to send certificate generated push:", pushErr);

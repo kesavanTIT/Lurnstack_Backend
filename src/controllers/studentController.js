@@ -2853,32 +2853,105 @@ const getCourseAttendanceEligibility = async (req, res) => {
   }
 };
 
+const DEFAULT_NOTIFICATION_PREFS = {
+  master: true,
+  notifyReminders: true,
+  notifyTitClasses: true,
+  notifyStreaks: true,
+  notifyNewCourses: true,
+};
+
+const normalizeNotificationPrefs = (raw = {}, existing = {}) => {
+  const base = (existing && typeof existing === "object") ? existing : {};
+  const src = (raw && typeof raw === "object") ? raw : {};
+  return {
+    master: src.master !== undefined ? Boolean(src.master) : (base.master !== undefined ? Boolean(base.master) : DEFAULT_NOTIFICATION_PREFS.master),
+    notifyReminders: src.notifyReminders !== undefined ? Boolean(src.notifyReminders) : (base.notifyReminders !== undefined ? Boolean(base.notifyReminders) : DEFAULT_NOTIFICATION_PREFS.notifyReminders),
+    notifyTitClasses: src.notifyTitClasses !== undefined ? Boolean(src.notifyTitClasses) : (base.notifyTitClasses !== undefined ? Boolean(base.notifyTitClasses) : DEFAULT_NOTIFICATION_PREFS.notifyTitClasses),
+    notifyStreaks: src.notifyStreaks !== undefined ? Boolean(src.notifyStreaks) : (base.notifyStreaks !== undefined ? Boolean(base.notifyStreaks) : DEFAULT_NOTIFICATION_PREFS.notifyStreaks),
+    notifyNewCourses: src.notifyNewCourses !== undefined ? Boolean(src.notifyNewCourses) : (base.notifyNewCourses !== undefined ? Boolean(base.notifyNewCourses) : DEFAULT_NOTIFICATION_PREFS.notifyNewCourses),
+  };
+};
+
 const updatePushToken = async (req, res) => {
   try {
     const userId = parseInt(req.user.id);
-    const { pushToken } = req.body;
+    const { pushToken, preferences, enabled } = req.body || {};
 
-    if (!pushToken) {
-      return res.status(400).json({ success: false, message: "Push token is required." });
+    if (pushToken === undefined && preferences === undefined && enabled === undefined) {
+      return res.status(400).json({ success: false, message: "Push token or preferences required." });
     }
 
-    // Basic check for valid Expo push token format
-    if (!pushToken.includes("ExponentPushToken") && !pushToken.includes("ExpoPushToken")) {
+    const existingUser = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { pushToken: true, notificationPreferences: true }
+    });
+
+    if (!existingUser) {
+      return res.status(404).json({ success: false, message: "User not found." });
+    }
+
+    const updateData = {};
+    let nextPrefs = normalizeNotificationPrefs(preferences, existingUser.notificationPreferences);
+    if (enabled === false) {
+      nextPrefs.master = false;
+    } else if (enabled === true && (!preferences || preferences.master === undefined)) {
+      nextPrefs.master = true;
+    }
+
+    if (preferences !== undefined || enabled !== undefined) {
+      updateData.notificationPreferences = nextPrefs;
+    }
+
+    if (pushToken === null || enabled === false || nextPrefs.master === false) {
+      updateData.pushToken = null;
+    } else if (typeof pushToken === "string" && pushToken.trim().length > 0) {
+      if (!pushToken.includes("ExponentPushToken") && !pushToken.includes("ExpoPushToken")) {
+        return res.status(400).json({ success: false, message: "Invalid push token format." });
+      }
+      updateData.pushToken = pushToken.trim();
+    } else if (pushToken !== undefined && pushToken !== "") {
       return res.status(400).json({ success: false, message: "Invalid push token format." });
     }
 
-    await prisma.user.update({
+    const updatedUser = await prisma.user.update({
       where: { id: userId },
-      data: { pushToken }
+      data: updateData,
+      select: { pushToken: true, notificationPreferences: true }
     });
 
     return res.status(200).json({
       success: true,
-      message: "Push token updated successfully."
+      message: "Notification settings updated successfully.",
+      data: {
+        pushEnabled: Boolean(updatedUser.pushToken) && nextPrefs.master !== false,
+        preferences: normalizeNotificationPrefs(updatedUser.notificationPreferences),
+      }
     });
   } catch (error) {
     console.error("Update Push Token Error:", error);
-    return res.status(500).json({ success: false, message: "Failed to update push token." });
+    return res.status(500).json({ success: false, message: "Failed to update notification settings." });
+  }
+};
+
+const getNotificationPreferences = async (req, res) => {
+  try {
+    const userId = parseInt(req.user.id);
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { pushToken: true, notificationPreferences: true }
+    });
+    const prefs = normalizeNotificationPrefs(user?.notificationPreferences);
+    return res.status(200).json({
+      success: true,
+      data: {
+        pushEnabled: Boolean(user?.pushToken) && prefs.master !== false,
+        preferences: prefs,
+      }
+    });
+  } catch (error) {
+    console.error("Get Notification Preferences Error:", error);
+    return res.status(500).json({ success: false, message: "Failed to fetch notification preferences." });
   }
 };
 
@@ -2953,6 +3026,7 @@ module.exports = {
   getStudentAttendanceHistory,
   getCourseAttendanceEligibility,
   updatePushToken,
+  getNotificationPreferences,
   getStudentNotifications,
   markNotificationAsRead,
   markAllNotificationsAsRead,

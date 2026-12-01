@@ -90,8 +90,12 @@ router.post("/payments/razorpay/verify", verifyPayment);
 // @route   GET /api/student/payments
 router.get("/payments", getStudentPayments);
 
-// @route   PUT /api/student/push-token
+// @route   PUT/POST /api/student/push-token
 router.put("/push-token", updatePushToken);
+router.post("/push-token", updatePushToken);
+
+// @route   GET /api/student/notification-preferences
+router.get("/notification-preferences", require("../controllers/studentController").getNotificationPreferences);
 
 // @route   GET /api/student/notifications
 router.get("/notifications", getStudentNotifications);

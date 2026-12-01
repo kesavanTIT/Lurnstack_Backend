@@ -101,14 +101,39 @@ const sendPushNotification = async (pushTokens, title, body, screenData = {}) =>
   return { successCount, failureCount };
 };
 
+const CATEGORY_PREF_KEY = {
+  reminders: "notifyReminders",
+  class_reminder: "notifyReminders",
+  tit_classes: "notifyTitClasses",
+  tit: "notifyTitClasses",
+  streaks: "notifyStreaks",
+  streak: "notifyStreaks",
+  course_launches: "notifyNewCourses",
+  new_courses: "notifyNewCourses",
+  announcement: "notifyNewCourses",
+};
+
+const isUserPushAllowed = (user, category) => {
+  if (!user || !user.pushToken) return false;
+  const prefs = (user.notificationPreferences && typeof user.notificationPreferences === "object")
+    ? user.notificationPreferences
+    : {};
+  if (prefs.master === false) return false;
+  if (category) {
+    const prefKey = CATEGORY_PREF_KEY[String(category).toLowerCase()];
+    if (prefKey && prefs[prefKey] === false) return false;
+  }
+  return true;
+};
+
 /**
  * Sends a notification to a specific User ID.
- * Helper to query the DB for the user's token and call sendPushNotification.
+ * Respects user notificationPreferences (master & category) before sending.
  *
  * @param {number} userId - The user's database ID
  * @param {string} title - Notification title
  * @param {string} body - Notification message body
- * @param {object} [screenData={}] - Custom data payload for deep linking
+ * @param {object} [screenData={}] - Custom data payload (e.g. { screen, category })
  * @returns {Promise<boolean>} Resolves to true if sent successfully
  */
 const sendPushToUser = async (userId, title, body, screenData = {}) => {
@@ -116,11 +141,11 @@ const sendPushToUser = async (userId, title, body, screenData = {}) => {
     const prisma = require("../config/db");
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { pushToken: true }
+      select: { pushToken: true, notificationPreferences: true }
     });
 
-    if (!user || !user.pushToken) {
-      console.log(`[PUSH] User ${userId} has no registered push token — skipping.`);
+    if (!isUserPushAllowed(user, screenData?.category)) {
+      console.log(`[PUSH] User ${userId} opted out or has no push token — skipping.`);
       return false;
     }
 
@@ -134,12 +159,12 @@ const sendPushToUser = async (userId, title, body, screenData = {}) => {
 
 /**
  * Sends a notification to multiple User IDs.
- * Helper to query the DB for the users' tokens and call sendPushNotification.
+ * Respects each user's notificationPreferences (master & category) before sending.
  *
  * @param {number[]} userIds - Array of user database IDs
  * @param {string} title - Notification title
  * @param {string} body - Notification message body
- * @param {object} [screenData={}] - Custom data payload for deep linking
+ * @param {object} [screenData={}] - Custom data payload (e.g. { screen, category })
  * @returns {Promise<{ successCount: number, failureCount: number }>}
  */
 const sendPushToUsers = async (userIds, title, body, screenData = {}) => {
@@ -150,13 +175,18 @@ const sendPushToUsers = async (userIds, title, body, screenData = {}) => {
 
     const prisma = require("../config/db");
     const users = await prisma.user.findMany({
-      where: { id: { in: userIds } },
-      select: { id: true, pushToken: true }
+      where: { id: { in: userIds }, isActive: true, pushToken: { not: null } },
+      select: { id: true, pushToken: true, notificationPreferences: true }
     });
 
     const tokens = users
+      .filter(u => isUserPushAllowed(u, screenData?.category))
       .map(u => u.pushToken)
       .filter(token => token !== null && token !== undefined && token !== "");
+
+    if (tokens.length === 0) {
+      return { successCount: 0, failureCount: 0 };
+    }
 
     return await sendPushNotification(tokens, title, body, screenData);
   } catch (error) {

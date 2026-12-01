@@ -41,6 +41,7 @@ model User {
   payoutRequests            TrainerPayoutRequest[]  @relation(name: "TrainerPayoutRequestRelation")
   certificates              Certificate[]           @relation(name: "UserCertificateRelation")
   pushToken                 String?
+  notificationPreferences   Json?
   notifications             Notification[]
   tridinProgress            TridinCandidateProgress[]
   tridinAttempts            TridinAssessmentAttempt[]

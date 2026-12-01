@@ -11,7 +11,7 @@
 
 const cron = require("node-cron");
 const prisma = require("../config/db");
-const { sendPushNotification } = require("../services/pushNotificationService");
+const { sendPushToUsers } = require("../services/pushNotificationService");
 
 // Schedule to run every day at 19:00 IST / 13:30 UTC
 cron.schedule("30 13 * * *", async () => {
@@ -28,7 +28,7 @@ cron.schedule("30 13 * * *", async () => {
         }
       },
       select: {
-        pushToken: true
+        id: true
       }
     });
 
@@ -37,15 +37,15 @@ cron.schedule("30 13 * * *", async () => {
       return;
     }
 
-    const pushTokens = activeStudents.map((s) => s.pushToken).filter(Boolean);
+    const studentIds = activeStudents.map((s) => s.id);
 
     const title = "🔥 Keep your learning streak alive!";
     const body = "Spend just 10 minutes today to learn something new and maintain your streak.";
 
-    // Send notifications to all active students, deep-linking them to Dashboard
-    await sendPushNotification(pushTokens, title, body, { screen: "Dashboard" });
+    // Send notifications filtered by user preferences (master + notifyStreaks)
+    const result = await sendPushToUsers(studentIds, title, body, { screen: "Dashboard", category: "streaks" });
 
-    console.log(`[STREAK-JOB] Successfully sent daily streak notifications to ${pushTokens.length} students.`);
+    console.log(`[STREAK-JOB] Successfully sent daily streak notifications to ${result.successCount} students.`);
   } catch (error) {
     console.error("[STREAK-JOB] Error in dailyStreakReminderJob:", error.message);
   }

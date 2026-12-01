@@ -1297,7 +1297,7 @@ const endSession = async (req, res) => {
               sId,
               "🎓 Achievement Unlocked!",
               `Congratulations! You are now eligible to claim your completion certificate for ${updated.courseTitle || updated.title || 'your course'}. Tap to claim now!`,
-              { screen: "Certificates" }
+              { screen: "Certificates", category: "streaks" }
             );
           }
         }

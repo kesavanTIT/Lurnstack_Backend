@@ -882,7 +882,7 @@ const sendOfferCampaign = async (req, res) => {
         const pushTitle = campaign.offerTitle || campaign.subject || "New Update!";
         const pushBody = campaign.body || "Check out LurnStack for a new update.";
         
-        sendPushToUsers(studentIds, pushTitle, pushBody, { screen: targetScreen })
+        sendPushToUsers(studentIds, pushTitle, pushBody, { screen: targetScreen, category: "course_launches" })
           .then(res => console.log(`[PUSH] Campaign push notifications sent: success=${res.successCount}, fail=${res.failureCount}`))
           .catch(err => console.error("[PUSH] Error sending campaign push notifications:", err));
 
