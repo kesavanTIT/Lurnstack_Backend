@@ -124,7 +124,7 @@ cron.schedule("* * * * *", async () => {
           }
 
           recipientEmails = uniqueActiveBookings
-            .filter((b) => b.student?.email)
+            .filter((b) => b.student?.email && !b.student.email.trim().toLowerCase().endsWith("@phone.lurnstack.local"))
             .map((b) => b.student.email);
 
           recipientPhones = uniqueActiveBookings
@@ -192,7 +192,7 @@ cron.schedule("* * * * *", async () => {
           const addStudentEmail = (student) => {
             if (student && student.isActive && student.email) {
               const clean = student.email.trim().toLowerCase();
-              if (clean) attendingEmailsSet.add(clean);
+              if (clean && !clean.endsWith("@phone.lurnstack.local")) attendingEmailsSet.add(clean);
             }
           };
 

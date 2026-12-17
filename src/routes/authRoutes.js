@@ -15,6 +15,11 @@ const {
   uploadProfilePhoto,
   deleteProfilePhoto,
 } = require("../controllers/authController");
+const {
+  sendMobileOTPController,
+  verifyMobileOTPController,
+  completeMobileProfileController,
+} = require("../controllers/mobileAuthController");
 const { protect } = require("../middleware/authMiddleware");
 const profilePhotoUploadMiddleware = require("../middleware/profileUploadMiddleware");
 
@@ -43,6 +48,11 @@ router.post("/send-otp", sendOTP);
 // @body    { identifier: string, code: string }
 // @access  Public
 router.post("/verify-otp", verifyOTP);
+
+// ── Mobile App Passwordless OTP Routes (Website auth routes above remain untouched) ──
+router.post("/mobile/send-otp", sendMobileOTPController);
+router.post("/mobile/verify-otp", verifyMobileOTPController);
+router.post("/mobile/complete-profile", protect, completeMobileProfileController);
 
 // ── Forgot / Reset Password routes ───────────────────────────────────────────
 

@@ -27,7 +27,96 @@ const generateOTP = () => {
   return String(Math.floor(100000 + Math.random() * 900000));
 };
 
-// ─── SMS Delivery (Removed) ───────────────────────────────────────────────────
+// ─── SMS Delivery (Fast2SMS for Mobile App OTP) ───────────────────────────────
+
+/**
+ * Strips country code and returns a 10-digit Indian mobile number when applicable.
+ */
+const normalizeTenDigitIndian = (raw) => {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
+  if (digits.length === 11 && digits.startsWith("0")) return digits.slice(1);
+  return digits.length === 10 ? digits : null;
+};
+
+/**
+ * Sends a 6-digit SMS OTP via Fast2SMS.
+ * Supports SMS_MOCK_MODE=true for local/dev QA without spending SMS credits.
+ *
+ * @param {string} phoneNumber - Local digits or E.164 digits
+ * @param {string} otp - 6-digit OTP code
+ * @param {string} [countryCode='+91'] - Selected dialing country code
+ */
+const sendMobileOTP = async (phoneNumber, otp, countryCode = "+91") => {
+  const countryDigits = String(countryCode || "+91").replace(/\D/g, "") || "91";
+  const rawDigits = String(phoneNumber || "").replace(/\D/g, "");
+
+  if (process.env.SMS_MOCK_MODE === "true") {
+    console.log(`[SMS-OTP] 🧪 MOCK MODE — OTP ${otp} for +${countryDigits}${rawDigits}`);
+    return { mocked: true, phone: `+${countryDigits}${rawDigits}` };
+  }
+
+  if (countryDigits !== "91") {
+    throw new Error("SMS OTP is currently supported for Indian numbers (+91). Please select +91 or sign in with Email.");
+  }
+
+  const tenDigit = normalizeTenDigitIndian(rawDigits);
+  if (!tenDigit) {
+    throw new Error("Please enter a valid 10-digit Indian mobile number.");
+  }
+
+  const apiKey = String(process.env.FAST2SMS_API_KEY || "").trim();
+  if (!apiKey) {
+    throw new Error("FAST2SMS_API_KEY is not configured on the server.");
+  }
+
+  const route = String(process.env.FAST2SMS_OTP_ROUTE || process.env.FAST2SMS_ROUTE || "q")
+    .trim()
+    .toLowerCase();
+  const payload = {
+    route,
+    flash: 0,
+    numbers: tenDigit,
+  };
+
+  if (route === "dlt") {
+    const senderId = String(process.env.FAST2SMS_SENDER_ID || "").trim();
+    const messageId = String(
+      process.env.FAST2SMS_OTP_MESSAGE_ID ||
+        process.env.FAST2SMS_OTP_TEMPLATE_ID ||
+        process.env.FAST2SMS_TEMPLATE_ID ||
+        ""
+    ).trim();
+    if (!senderId || !messageId) {
+      throw new Error("DLT SMS route requires FAST2SMS_SENDER_ID and FAST2SMS_OTP_MESSAGE_ID.");
+    }
+    payload.sender_id = senderId;
+    payload.message = messageId;
+    payload.variables_values = String(otp);
+  } else if (route === "otp") {
+    payload.variables_values = otp;
+  } else {
+    payload.language = "english";
+    payload.message = `Your LurnStack verification code is ${otp}. Valid for 5 minutes. Do not share this OTP with anyone.`;
+  }
+
+  const response = await axios.post("https://www.fast2sms.com/dev/bulkV2", payload, {
+    headers: {
+      authorization: apiKey,
+      "Content-Type": "application/json",
+    },
+    timeout: 15000,
+  });
+
+  if (response.data?.return !== true) {
+    const reason = Array.isArray(response.data?.message)
+      ? response.data.message.join(", ")
+      : response.data?.message || "SMS delivery rejected by Fast2SMS";
+    throw new Error(reason);
+  }
+
+  return { mocked: false, phone: tenDigit, requestId: response.data?.request_id || null };
+};
 
 // ─── Email Delivery ───────────────────────────────────────────────────────────
 
@@ -286,4 +375,4 @@ const sendPasswordResetEmail = async (email, token) => {
 
 // ─── Exports ──────────────────────────────────────────────────────────────────
 
-module.exports = { generateOTP, sendEmailOTP, sendPasswordResetEmail };
+module.exports = { generateOTP, sendEmailOTP, sendPasswordResetEmail, sendMobileOTP };

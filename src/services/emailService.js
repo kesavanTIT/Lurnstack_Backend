@@ -139,6 +139,16 @@ const sendSessionReminderEmail = async (recipientEmails, session, occurrence) =>
     return { sent: 0, failed: 0 };
   }
 
+  // Skip temporary mobile-only placeholder accounts until user provides a real email
+  const realRecipients = recipientEmails.filter(
+    (e) => e && !String(e).trim().toLowerCase().endsWith("@phone.lurnstack.local")
+  );
+  if (realRecipients.length === 0) {
+    console.log("[REMINDER] Only mobile placeholder emails present — skipping email send.");
+    return { sent: 0, failed: 0 };
+  }
+  recipientEmails = realRecipients;
+
   const transporter = getTransporter();
 
   const sessionTitle   = session.title || "Live Session";
@@ -597,6 +607,10 @@ const renderCampaignHtml = (campaign) => {
  * Sends a single campaign email to the specified recipient.
  */
 const sendCampaignEmail = async (email, campaign) => {
+  if (!email || String(email).trim().toLowerCase().endsWith("@phone.lurnstack.local")) {
+    return { skipped: true, reason: "placeholder_email" };
+  }
+
   const from = process.env.SMTP_FROM || process.env.SMTP_USER;
   if (!from) {
     throw new Error("SMTP_FROM / SMTP_USER not configured in .env");
